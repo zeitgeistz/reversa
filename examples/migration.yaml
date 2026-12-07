@@ -1,0 +1,12 @@
+version: 1
+name: support-migration
+provider:
+  type: sqlite-kv
+  path: target/settings.sqlite
+retries: 2
+operations:
+  - key: routing.department
+    action: set
+    value: Operations
+  - key: routing.legacy-notice
+    action: delete

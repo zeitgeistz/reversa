@@ -146,7 +146,7 @@ func makeRoot() *cobra.Command {
 		if asJSON {
 			return statuses(c, cmd.OutOrStdout(), j, id, false, reveal)
 		}
-		return printPlan(cmd.OutOrStdout(), cfg.Name, id, absState, changes, reveal)
+		return printPlan(cmd.OutOrStdout(), cfg.Name, id, path, absState, changes, reveal)
 	}
 	plan := &cobra.Command{Use: "plan FILE", Short: "Preview and save a plan without writing target data", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		return runPlan(cmd, args[0], dir, reveal, planJSON)

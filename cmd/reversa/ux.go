@@ -27,13 +27,13 @@ func nextCommand(stateDir, action, id string) (string, error) {
 	return quote(exe) + " --state-dir " + quote(dir) + " " + action + " " + quote(id), nil
 }
 
-func printPlan(w io.Writer, name, id, stateDir string, changes []p.Change, reveal bool) error {
+func printPlan(w io.Writer, name, id, target, stateDir string, changes []p.Change, reveal bool) error {
 	apply, err := nextCommand(stateDir, "apply", id)
 	if err != nil {
 		return err
 	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "Plan: %s (%s)\nNo target values changed.\n", name, id)
+	fmt.Fprintf(&out, "Plan: %s (%s)\nTarget: %q\nNo target values changed.\n", name, id, target)
 	if reveal {
 		fmt.Fprintln(&out, "Values shown on request; do not share this output.")
 	}
@@ -57,7 +57,11 @@ func printPlan(w io.Writer, name, id, stateDir string, changes []p.Change, revea
 	fmt.Fprintf(&out, "%d create, %d update, %d delete, %d unchanged\n\n", counts["create"], counts["update"], counts["delete"], counts["unchanged"])
 	for i, ch := range changes {
 		if i == 20 {
-			fmt.Fprintf(&out, "  ... %d more; use plan --json with the YAML file for a full preview.\n", len(changes)-i)
+			inspect, err := nextCommand(stateDir, "status", id)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(&out, "  ... %d more. Review the full saved plan before applying:\n  %s\n", len(changes)-i, inspect)
 			break
 		}
 		fmt.Fprintf(&out, "  %-9s  %s", labels[i], ch.Key)

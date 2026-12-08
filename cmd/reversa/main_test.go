@@ -282,3 +282,23 @@ func TestDemoUsesOnlyItsOwnDatabases(t *testing.T) {
 	s.want(t, "routing.department", "Support", 1, true)
 	s.want(t, "routing.legacy-notice", "Legacy", 1, true)
 }
+
+func TestLargePreviewPointsToExactSavedPlan(t *testing.T) {
+	s := setup(t)
+	var operations strings.Builder
+	for i := 0; i < 21; i++ {
+		fmt.Fprintf(&operations, "- {key: k%d, action: set, value: new}\n", i)
+	}
+	s.config(t, operations.String())
+	out := string(s.cli(t, "", 0, "plan", s.yaml))
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	apply := strings.Fields(lines[len(lines)-1])
+	id := strings.Trim(apply[len(apply)-1], "'")
+	if !strings.Contains(out, "Target: ") || !strings.Contains(out, "1 more. Review the full saved plan") || !strings.Contains(out, " status '"+id+"'") {
+		t.Fatal(out)
+	}
+	var saved struct{ Steps []json.RawMessage }
+	if err := json.Unmarshal(s.cli(t, "", 0, "status", id), &saved); err != nil || len(saved.Steps) != 21 {
+		t.Fatalf("expected all 21 saved steps: %v (%v)", len(saved.Steps), err)
+	}
+}

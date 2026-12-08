@@ -24,7 +24,7 @@ For an existing SQLite KV target, start with your YAML file (see [a sample](exam
 # Review the preview, then copy the exact apply command it prints.
 ```
 
-The plan pins the operations and expected revisions without changing any target values. Apply verifies each effect; a separate rollback is always an explicit choice. For scripts, use `plan --json FILE` and `apply --json RUN_ID` for the structured output. For batches over 20 operations, review the full JSON plan before applying.
+The plan pins the operations and expected revisions without changing any target values. Apply verifies each effect; a separate rollback is always an explicit choice. For scripts, use `plan --json FILE` and `apply --json RUN_ID` for the structured output. For batches over 20 operations, the preview prints a status command to inspect that exact saved plan before applying.
 
 ## When a run stops
 

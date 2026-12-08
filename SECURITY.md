@@ -5,3 +5,7 @@ Treat plan YAML, both SQLite databases including sidecars and backups, and expli
 YAML contains no executable expressions, dynamic plugins or shell hooks. Parametrized SQL is used for input data. Resumability is not a guarantee of global atomicity. Unsupported formats and unproven reversibility fail closed.
 
 Report suspected flaws privately through the repository's private vulnerability reporting if enabled once published. Until a project contact is established, do not post sensitive reproductions publicly.
+
+## Release checks
+
+CI pins the same Go patch in both test and release jobs. Run the Go advisory scan using the release toolchain and CGO settings. Before tagging, independently verify the bundled SQLite version against [SQLite release notes](https://sqlite.org/changes.html) and relevant upstream advisories: `govulncheck` is not a comprehensive audit of bundled C code. Re-run recovery and rollback tests whenever the driver or toolchain changes.

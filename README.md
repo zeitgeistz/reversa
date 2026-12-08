@@ -6,9 +6,11 @@ Reversa is a local-first execution engine for administrative batches. It materia
 
 The first supported provider is **sqlite-kv**, a versioned configuration store with compare-and-swap writes and transactional receipts. It supports setting and deleting text keys. This narrow scope makes the recovery rules testable rather than promising rollback for arbitrary shell scripts or APIs. There is no server, remote agent, web UI, or automatic rollback on failure.
 
+The Linux amd64 release candidate is intended for supervised, single-host pilots with the bundled SQLite provider. Read the [pilot and release checklist](docs/RELEASE.md) before a live apply.
+
 ## Quick start
 
-Go 1.25.5 or newer, a C compiler, and CGO are required. Linux is tested locally; the CI workflow also targets macOS. Windows is not supported yet. Build in the repository:
+Go 1.26.11 or newer, a C compiler, and CGO are required. Linux is tested locally; the CI workflow also targets macOS. Windows is not supported yet. Build in the repository:
 
 ```sh
 go build -o ./reversa ./cmd/reversa

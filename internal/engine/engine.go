@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/reversa-project/reversa/internal/store"
@@ -102,9 +103,19 @@ func (j *Journal) Plan(c context.Context, name, target, identity string, retries
 	})
 	return id, err
 }
+
+type journalReader interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
 func (j *Journal) Run(c context.Context, id string) (Run, error) {
+	return readRun(c, j.db, id)
+}
+
+func readRun(c context.Context, q journalReader, id string) (Run, error) {
 	var r Run
-	e := j.db.QueryRowContext(c, "SELECT id,name,mode,created,paused,target,identity,retries FROM runs WHERE id=?", id).Scan(&r.ID, &r.Name, &r.Mode, &r.Created, &r.Paused, &r.Target, &r.Identity, &r.Retries)
+	e := q.QueryRowContext(c, "SELECT id,name,mode,created,paused,target,identity,retries FROM runs WHERE id=?", id).Scan(&r.ID, &r.Name, &r.Mode, &r.Created, &r.Paused, &r.Target, &r.Identity, &r.Retries)
 	if errors.Is(e, sql.ErrNoRows) {
 		e = errors.New("unknown run ID")
 	}
@@ -151,7 +162,11 @@ func (j *Journal) Events(c context.Context, id string) ([]Event, error) {
 	return out, rows.Err()
 }
 func (j *Journal) Steps(c context.Context, id string) ([]Step, error) {
-	rows, e := j.db.QueryContext(c, "SELECT n,change,state,after,undo,forward_tries,rollback_tries FROM steps WHERE run=? ORDER BY n", id)
+	return readSteps(c, j.db, id)
+}
+
+func readSteps(c context.Context, q journalReader, id string) ([]Step, error) {
+	rows, e := q.QueryContext(c, "SELECT n,change,state,after,undo,forward_tries,rollback_tries FROM steps WHERE run=? ORDER BY n", id)
 	if e != nil {
 		return nil, e
 	}
@@ -255,6 +270,13 @@ func (j *Journal) transition(c context.Context, id string, s *Step, to string, o
 	return e
 }
 func equalValue(a, b p.State) bool { return a.Exists == b.Exists && (!a.Exists || a.Value == b.Value) }
+func checkForwardRevision(s Step) error {
+	if !equalValue(s.Change.Before, s.Change.Desired) && s.Change.Before.Revision > math.MaxInt64-2 {
+		return fmt.Errorf("step %d: insufficient revision headroom for rollback", s.N)
+	}
+	return nil
+}
+
 func mutation(id string, s Step, undo bool) p.Mutation {
 	token := fmt.Sprintf("%s/%d", id, s.N)
 	if undo {
@@ -320,6 +342,11 @@ func (e Engine) execute(c context.Context, b p.Provider, r Run, s *Step, undo bo
 				return err
 			}
 		}
+		if !undo {
+			if err := checkForwardRevision(*s); err != nil {
+				return err
+			}
+		}
 		if *attempts >= 1+r.Retries {
 			return fmt.Errorf("step %d: mutation budget exhausted; inspect or roll back", s.N)
 		}
@@ -362,15 +389,22 @@ func (e Engine) checked(c context.Context, b p.Provider, id string) (Run, []Step
 	if err != nil {
 		return r, nil, err
 	}
-	i, err := b.Identity(c)
-	if err != nil {
+	if err := checkIdentity(c, b, r.Identity); err != nil {
 		return r, nil, err
-	}
-	if i != r.Identity {
-		return r, nil, errors.New("provider identity changed; refusing to use a different target")
 	}
 	steps, err := e.J.Steps(c, id)
 	return r, steps, err
+}
+
+func checkIdentity(c context.Context, b p.Provider, want string) error {
+	identity, err := b.Identity(c)
+	if err != nil {
+		return err
+	}
+	if identity != want {
+		return errors.New("provider identity changed; refusing to use a different target")
+	}
+	return nil
 }
 
 // Forward starts a fresh plan or resumes previously attempted forward work.
@@ -395,6 +429,9 @@ func (e Engine) Forward(c context.Context, b p.Provider, id string, resume bool)
 			if live != s.Change.Before {
 				return fmt.Errorf("step %d: stale plan: %w", s.N, p.ErrConflict)
 			}
+			if err := checkForwardRevision(s); err != nil {
+				return err
+			}
 		}
 	}
 	if err = e.J.Mode(c, id, "forward"); err != nil {
@@ -402,7 +439,20 @@ func (e Engine) Forward(c context.Context, b p.Provider, id string, resume bool)
 	}
 	for i := range steps {
 		s := &steps[i]
-		if s.State == "verified" || s.State == "noop" {
+		if s.State == "verified" {
+			continue
+		}
+		if s.State == "noop" {
+			if err := e.checkpoint(c, id); err != nil {
+				return err
+			}
+			live, err := b.Observe(c, s.Change.Key)
+			if err != nil {
+				return err
+			}
+			if live != s.Change.Before {
+				return fmt.Errorf("step %d: stale no-op: %w", s.N, p.ErrConflict)
+			}
 			continue
 		}
 		if s.State != "planned" && s.State != "forward_intent" {
@@ -461,8 +511,20 @@ func (e Engine) Rollback(c context.Context, b p.Provider, id string) error {
 	return e.J.Mode(c, id, "rolled_back")
 }
 func (e Engine) Verify(c context.Context, b p.Provider, id string) error {
-	r, steps, err := e.checked(c, b, id)
-	if err != nil {
+	var r Run
+	var steps []Step
+	if err := e.J.tx(c, func(tx *sql.Tx) error {
+		var err error
+		r, err = readRun(c, tx, id)
+		if err != nil {
+			return err
+		}
+		steps, err = readSteps(c, tx, id)
+		return err
+	}); err != nil {
+		return err
+	}
+	if err := checkIdentity(c, b, r.Identity); err != nil {
 		return err
 	}
 	if r.Mode != "verified" && r.Mode != "rolled_back" {

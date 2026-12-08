@@ -91,7 +91,7 @@ func Migrate(db *sql.DB, schema string, appID int) error {
 	}
 	if n == 0 {
 		var items int
-		if e = tx.QueryRow("SELECT count(*) FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'").Scan(&items); e != nil {
+		if e = tx.QueryRow("SELECT count(*) FROM sqlite_schema").Scan(&items); e != nil {
 			return e
 		}
 		if items != 0 {

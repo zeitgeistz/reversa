@@ -149,6 +149,23 @@ func TestCrashAfterEffectResumeAndRollback(t *testing.T) {
 	s.want(t, "beta", "", 2, false)
 	s.cli(t, "", 0, "verify", id)
 }
+func TestRollbackCrashReceiptConflictsAfterSameValueWrite(t *testing.T) {
+	s := setup(t)
+	s.cli(t, "prior", 0, "target", "set", s.target, "beta")
+	id := s.plan(t)
+	s.cli(t, "", 0, "apply", id)
+	child(t, "crash-rollback", "", 82, s.state, id)
+	s.want(t, "beta", "prior", 3, true)
+	s.cli(t, "prior", 0, "target", "set", s.target, "beta")
+	if out := s.cli(t, "", 1, "resume", id); !bytes.Contains(out, []byte("receipt no longer matches live state")) {
+		t.Fatal(string(out))
+	}
+	s.want(t, "alpha", "new", 2, true)
+	s.want(t, "beta", "prior", 4, true)
+	if out := s.cli(t, "", 1, "verify", id); !bytes.Contains(out, []byte("run is not complete (rollback)")) {
+		t.Fatal(string(out))
+	}
+}
 func TestStalePlanDoesNotApplyAnyStep(t *testing.T) {
 	s := setup(t)
 	id := s.plan(t)

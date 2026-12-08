@@ -1,22 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="244" viewBox="0 0 760 244" role="img" aria-labelledby="title desc">
-  <title id="title">What happened to the batch?</title>
-  <desc id="desc">Of 1,000 planned changes, Reversa had verified 437 when the job stopped. Step 438 needs investigation and 562 steps had not started.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="248" viewBox="0 0 760 248" role="img" aria-labelledby="title desc">
+  <title id="title">A batch interrupted at change 438</title>
+  <desc id="desc">Of 1,000 planned changes, 437 were verified, one write needs checking, and 562 are waiting.</desc>
+  <rect x="1" y="1" width="758" height="246" rx="20" fill="#0b1322" stroke="#334563"/>
   <g font-family="system-ui, -apple-system, Segoe UI, sans-serif">
-    <rect x="1" y="1" width="758" height="242" rx="20" fill="#0b1322" stroke="#334563"/>
-    <text x="30" y="39" font-size="14" fill="#85b7ff" font-weight="700">REVERSA / ILLUSTRATIVE RUN</text>
-    <text x="30" y="78" font-size="32" fill="#f5f8ff" font-weight="750">The job stopped during step 438.</text>
-    <rect x="30" y="99" width="700" height="9" rx="4" fill="#34465f"/>
-    <rect x="30" y="99" width="303" height="9" rx="4" fill="#53dfbd"/>
-    <rect x="330" y="95" width="8" height="17" rx="3" fill="#ffc979"/>
-    <rect x="30" y="128" width="224" height="81" rx="13" fill="#132a2e" stroke="#354762"/>
-    <text x="46" y="164" font-size="29" fill="#69e5c5" font-weight="750">437</text>
-    <text x="46" y="189" font-size="17" fill="#e6edf7" font-weight="550">Verified</text>
-    <rect x="268" y="128" width="224" height="81" rx="13" fill="#332824" stroke="#354762"/>
-    <text x="284" y="164" font-size="29" fill="#ffd18c" font-weight="750">1</text>
-    <text x="284" y="189" font-size="17" fill="#e6edf7" font-weight="550">Outcome uncertain</text>
-    <rect x="506" y="128" width="224" height="81" rx="13" fill="#18253a" stroke="#354762"/>
-    <text x="522" y="164" font-size="29" fill="#b5ceec" font-weight="750">562</text>
-    <text x="522" y="189" font-size="17" fill="#e6edf7" font-weight="550">Not started</text>
-    <text x="30" y="230" font-size="13" fill="#b3c5da" font-weight="500">1,000 planned changes  /  illustrative example</text>
+    <text x="30" y="48" font-size="30" font-weight="700" fill="#f5f8ff">The job stopped during change 438</text>
+    <rect x="30" y="74" width="700" height="10" rx="5" fill="#34465f"/>
+    <rect x="30" y="74" width="306" height="10" rx="5" fill="#69e5c5"/>
+    <path d="M336 69v20" stroke="#ffd18c" stroke-width="5" stroke-linecap="round"/>
+    <rect x="30" y="107" width="224" height="106" rx="13" fill="#132a2e" stroke="#398278"/>
+    <rect x="268" y="107" width="224" height="106" rx="13" fill="#332824" stroke="#a6774a"/>
+    <rect x="506" y="107" width="224" height="106" rx="13" fill="#18253a" stroke="#526c91"/>
+    <g fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="58" cy="137" r="13" stroke="#69e5c5"/>
+      <path d="m52 137 4 4 8-8" stroke="#69e5c5"/>
+      <path d="m296 123 14 14-14 14-14-14z M296 131v7m0 5v.1" stroke="#ffd18c"/>
+      <circle cx="534" cy="137" r="13" stroke="#b5ceec"/>
+      <path d="M534 130v7l4 3" stroke="#b5ceec"/>
+    </g>
+    <g font-size="29" font-weight="700">
+      <text x="82" y="147" fill="#69e5c5">437</text>
+      <text x="320" y="147" fill="#ffd18c">1</text>
+      <text x="558" y="147" fill="#b5ceec">562</text>
+    </g>
+    <g font-size="18" fill="#e6edf7">
+      <text x="46" y="185">Verified</text>
+      <text x="284" y="185">Write needs checking</text>
+      <text x="522" y="185">Waiting</text>
+    </g>
   </g>
 </svg>

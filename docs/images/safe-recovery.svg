@@ -1,31 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="283" viewBox="0 0 760 283" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="325" viewBox="0 0 760 325" role="img" aria-labelledby="title desc">
   <title id="title">How Reversa recovers an interrupted write</title>
-  <desc id="desc">Reversa saves the plan, journals intent, writes, and checks the receipt against the current revision. If evidence confirms the effect, it skips repeating the write. Otherwise unresolved uncertainty or a conflict stops execution.</desc>
+  <desc id="desc">A matching receipt and revision confirms the write. Proof of no commit and attempts remaining allow a retry. A conflict, unclear outcome, or exhausted attempts stops the run.</desc>
+  <rect x="1" y="1" width="758" height="323" rx="20" fill="#0b1322" stroke="#334563"/>
   <g font-family="system-ui, -apple-system, Segoe UI, sans-serif">
-    <rect x="1" y="1" width="758" height="281" rx="20" fill="#0b1322" stroke="#334563"/>
-    <text x="30" y="39" font-size="14" fill="#85b7ff" font-weight="700">REVERSA / RECOVERY FLOW</text>
-    <text x="30" y="71" font-size="29" fill="#f5f8ff" font-weight="750">Check the evidence before continuing.</text>
-    <rect x="30" y="86" width="154" height="68" rx="13" fill="#17263c" stroke="#344a67"/>
-    <text x="43" y="114" font-size="18" fill="#f3f7ff" font-weight="680">01  Plan</text>
-    <text x="43" y="138" font-size="13" fill="#b8c8dc" font-weight="500">Save the revisions</text>
-    <path d="M188 120 H206 m-5 -5 5 5 -5 5" fill="none" stroke="#88a6ce" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="216" y="86" width="154" height="68" rx="13" fill="#17263c" stroke="#344a67"/>
-    <text x="229" y="114" font-size="18" fill="#f3f7ff" font-weight="680">02  Journal</text>
-    <text x="229" y="138" font-size="13" fill="#b8c8dc" font-weight="500">Record intent first</text>
-    <path d="M374 120 H392 m-5 -5 5 5 -5 5" fill="none" stroke="#88a6ce" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="402" y="86" width="154" height="68" rx="13" fill="#17263c" stroke="#344a67"/>
-    <text x="415" y="114" font-size="18" fill="#f3f7ff" font-weight="680">03  Write</text>
-    <text x="415" y="138" font-size="13" fill="#b8c8dc" font-weight="500">Apply conditionally</text>
-    <path d="M560 120 H578 m-5 -5 5 5 -5 5" fill="none" stroke="#88a6ce" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="588" y="86" width="142" height="68" rx="13" fill="#17263c" stroke="#344a67"/>
-    <text x="601" y="114" font-size="18" fill="#f3f7ff" font-weight="680">04  Verify</text>
-    <text x="601" y="138" font-size="13" fill="#b8c8dc" font-weight="500">Receipt + revision</text>
-    <path d="M659 154v16H195v16m464-16H553v16" fill="none" stroke="#88a6ce" stroke-width="2"/>
-    <rect x="30" y="187" width="330" height="69" rx="13" fill="#132a2e" stroke="#398278"/>
-    <text x="45" y="215" font-size="18" fill="#7be9cd" font-weight="720">Evidence confirms the write</text>
-    <text x="45" y="238" font-size="15" fill="#edf7fa" font-weight="500">Skip that write when resuming.</text>
-    <rect x="376" y="187" width="354" height="69" rx="13" fill="#332824" stroke="#a6774a"/>
-    <text x="391" y="215" font-size="18" fill="#ffd18c" font-weight="720">Unresolved outcome or conflict</text>
-    <text x="391" y="238" font-size="15" fill="#fff0d9" font-weight="500">Stop for review. No force flag.</text>
+    <text x="30" y="47" font-size="29" font-weight="700" fill="#f5f8ff">Check the receipt and current revision</text>
+    <rect x="30" y="70" width="700" height="69" rx="12" fill="#132a2e" stroke="#398278"/>
+    <rect x="30" y="151" width="700" height="69" rx="12" fill="#18253a" stroke="#526c91"/>
+    <rect x="30" y="232" width="700" height="69" rx="12" fill="#332824" stroke="#a6774a"/>
+    <g fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="58" cy="104" r="13" stroke="#69e5c5"/>
+      <path d="m52 104 4 4 8-8" stroke="#69e5c5"/>
+      <path d="M67 182a10 10 0 1 0 1 7m-1-13v7h-7" stroke="#b5ceec"/>
+      <path d="m53 254 10 0 7 7v10l-7 7H53l-7-7v-10z M58 260v7m0 5v.1" stroke="#ffd18c"/>
+    </g>
+    <g fill="#e6edf7" font-size="18">
+      <text x="86" y="110">Receipt matches the current revision</text>
+      <text x="86" y="181">Provider proves no commit</text>
+      <text x="86" y="204">and attempts remain</text>
+      <text x="86" y="262">Conflict, unclear outcome,</text>
+      <text x="86" y="285">or attempts exhausted</text>
+    </g>
+    <path d="M430 104h23m-6-5 6 5-6 5 M430 185h23m-6-5 6 5-6 5 M430 266h23m-6-5 6 5-6 5" fill="none" stroke="#a6bbd9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <g font-size="19" font-weight="700">
+      <text x="474" y="110" fill="#69e5c5">Record the completed write</text>
+      <text x="474" y="191" fill="#b5ceec">Retry the write</text>
+      <text x="474" y="272" fill="#ffd18c">Stop and inspect</text>
+    </g>
   </g>
 </svg>

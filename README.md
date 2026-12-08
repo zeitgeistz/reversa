@@ -1,63 +1,58 @@
 # Reversa
 
-**Plan a batch, verify what changed, and recover after an interruption.**
+**Know what changed when a batch job stops halfway through.**
 
-Reversa is a local execution engine for bulk administrative changes. It saves a dry-run plan, records intent before each write, and verifies what actually happened. If a process crashes between a write and the journal update, Reversa checks the provider's durable receipt and the target's current revision before deciding whether it can continue.
+Reversa is a command-line tool for running batches of configuration changes. It shows you what will change before you start, tracks what actually changed, and helps you decide whether to continue or undo the changes after an interruption.
 
-> **Status:** v0.1 is a release candidate for supervised Linux x86-64 pilots. The only supported provider is `sqlite-kv`, a versioned SQLite store for setting and deleting text keys. No arbitrary shell commands, remote execution, or automatic rollback. Native Windows is not supported; macOS is tested in CI but is not part of the pilot scope.
+## The problem
 
-## Quick start
+Suppose you queue 1,000 configuration changes and the process dies during step 438. The last log says the step started. Did the write happen? Running the batch again could repeat it. Undoing it could overwrite a newer edit.
 
-From the repository root on Linux, build with Go 1.26.11 or newer and a C compiler:
+![An interrupted batch: 437 verified changes, one uncertain write, and 562 not started.](docs/images/interrupted-batch.svg)
+
+Reversa separates **verified**, **uncertain**, and **not started** work. It uses a saved plan and a persistent journal to resume without repeating confirmed writes. If it can’t establish what happened, or if another process changed the target, it stops for review.
+
+## Build and try it
+
+**You need:** Linux x86-64, Go 1.26.11, and a C compiler such as GCC. From the repository root:
 
 ```sh
 CGO_ENABLED=1 go build -o ./reversa ./cmd/reversa
 ./reversa demo
 ```
 
-The demo creates a disposable database and journal in a new temporary directory. It previews an update and a deletion, but does not apply either. Copy the **apply** command it prints to try the change. You can use the same command with `status`, `verify`, or `rollback` in place of `apply` to inspect or undo the demo. The printed temporary directory is yours to remove after you finish.
+The demo creates its own temporary SQLite database, then previews **one update and one deletion**. No target values are changed by the preview. Copy the **apply** command it prints to try those changes. Reuse that command with `verify` in place of `apply` to check the result, or `rollback` to undo the demo changes. Keep the same run ID and `--state-dir`.
 
-For an existing SQLite KV target, start with your YAML file (see [a sample](examples/migration.yaml)):
+You can remove the temporary directory printed by the demo when you’re done.
 
-```sh
-./reversa plan migration.yaml
-# Review the preview, then copy the exact apply command it prints.
-```
+## How recovery works
 
-The plan pins the operations and expected revisions without changing any target values. Apply verifies each effect; a separate rollback is always an explicit choice. For scripts, use `plan --json FILE` and `apply --json RUN_ID` for the structured output. For batches over 20 operations, the preview prints a status command to inspect that exact saved plan before applying.
+![Reversa saves the plan, records intent, applies a conditional write, then checks the receipt and current revision.](docs/images/safe-recovery.svg)
 
-## When a run stops
+1. **Plan.** Preview creates, updates, and deletions. The saved plan records the expected revisions so a stale plan can’t silently overwrite a newer change.
+2. **Apply and verify.** Reversa records intent before each write. It updates a key only if its revision still matches, then checks the provider’s receipt and reads the target back.
+3. **Recover.** Start with `status`. Resume skips confirmed work and retries only when the provider confirms the write didn’t commit and attempts remain. Rollback is separate: it uses saved snapshots to undo eligible changes in reverse order and stops before overwriting a later edit.
 
-| If you need to... | Start here |
+| What you want to do | Command |
 | --- | --- |
-| See what actually finished | `status RUN_ID` shows the run mode, step states, and redacted journal events. |
-| Pause a running batch | `pause RUN_ID` requests a stop at the next operation boundary. |
-| Continue after a crash | Review `status` first, then use `resume RUN_ID` if the [recovery runbook](docs/RECOVERY.md) says it is safe. Resume handles both forward execution and interrupted rollback. |
-| Undo a verified change | `rollback RUN_ID` compensates eligible steps in reverse order. It stops at the first conflict and leaves completed compensation visible. |
-| Find a previous run | `history` lists recorded runs. |
+| Preview and save a plan | `reversa plan FILE` |
+| See where a run stopped | `reversa status RUN_ID` |
+| Check that a completed run still matches the target | `reversa verify RUN_ID` |
+| Continue an interrupted run or rollback | `reversa resume RUN_ID` |
+| Undo eligible changes | `reversa rollback RUN_ID` |
 
-Use the same `--state-dir` for all commands in a run. A nonzero exit means Reversa could not establish the requested result. A timeout is not proof that a write failed. If a receipt no longer matches the target or an outcome remains uncertain, stop and inspect; there is no force flag.
+Run commands against the same journal. If Reversa reports a conflict or an uncertain outcome, use the [recovery runbook](docs/RECOVERY.md) before continuing. There’s no force flag.
 
-## What Reversa guarantees
+## What it supports today
 
-- **Pinned plans.** Apply uses the saved plan, not edited YAML. It checks the planned revisions before starting and uses conditional writes to protect against intervening changes.
-- **Verified effects.** Each effect needs a provider receipt and readback. A batch is not one atomic transaction, and a partial run can leave verified changes in place.
-- **No blind retries.** Resume skips verified work, preserves consumed retry budgets, and uses receipts to reconcile abandoned intents. A newer revision still counts as a conflict even when the value matches.
-- **Limited rollback.** v0.1 rejects operations classified as irreversible or only conditionally reversible. It uses snapshots for eligible rollback and refuses to overwrite an independent change.
+The v0.1 release candidate is scoped to **supervised Linux x86-64 pilots**. Its only provider, `sqlite-kv`, sets and deletes text keys in a dedicated SQLite configuration store. It does not manage arbitrary SQLite schemas, run shell scripts, or change remote machines.
 
-Run one batch at a time per state directory on trusted local storage. There are no distributed workers or dependency graphs. Journal and snapshot files can contain plaintext values; protect them and their backups. `plan --show-values` and `target get` can expose values to shell output or CI logs, and ordinary output still includes operation keys.
+A batch is not one atomic transaction. Successful changes can remain after a stop. Rollback is explicit, and v0.1 rejects operations it cannot classify as reversible. Run one batch at a time per state directory. Keep the journal and target on trusted local storage; snapshots can contain plaintext values.
 
-## Tests and contributing
+## Next steps
 
-```sh
-CGO_ENABLED=1 go test -race ./...
-go vet ./...
-```
-
-[GitHub Actions](https://github.com/zeitgeistz/reversa/actions) runs Linux and macOS checks. On Linux, pull requests also build the package and run a disposable apply, verify, paired database restore, and rollback drill. See the [release checklist](docs/RELEASE.md) for the build procedure and intended-host pilot.
-
-- [Architecture](docs/ARCHITECTURE.md) and [provider contract](docs/PROVIDERS.md)
-- [Implementation plan](docs/IMPLEMENTATION_PLAN.md) and [contributing guide](CONTRIBUTING.md)
-- [Recovery runbook](docs/RECOVERY.md) and [security policy](SECURITY.md)
+- **Run your own batch:** start with the [example YAML](examples/migration.yaml) and [operator runbook](docs/RECOVERY.md).
+- **Understand the engine:** read the [architecture](docs/ARCHITECTURE.md) and [provider contract](docs/PROVIDERS.md).
+- **Contribute:** see [CONTRIBUTING.md](CONTRIBUTING.md), the [release checklist](docs/RELEASE.md), and the [security policy](SECURITY.md).
 
 Licensed under [Apache-2.0](LICENSE).

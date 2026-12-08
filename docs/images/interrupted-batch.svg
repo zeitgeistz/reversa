@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="244" viewBox="0 0 760 244" role="img" aria-labelledby="title desc">
+  <title id="title">What happened to the batch?</title>
+  <desc id="desc">Of 1,000 planned changes, Reversa had verified 437 when the job stopped. Step 438 needs investigation and 562 steps had not started.</desc>
+  <g font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+    <rect x="1" y="1" width="758" height="242" rx="20" fill="#0b1322" stroke="#334563"/>
+    <text x="30" y="39" font-size="14" fill="#85b7ff" font-weight="700">REVERSA / ILLUSTRATIVE RUN</text>
+    <text x="30" y="78" font-size="32" fill="#f5f8ff" font-weight="750">The job stopped during step 438.</text>
+    <rect x="30" y="99" width="700" height="9" rx="4" fill="#34465f"/>
+    <rect x="30" y="99" width="303" height="9" rx="4" fill="#53dfbd"/>
+    <rect x="330" y="95" width="8" height="17" rx="3" fill="#ffc979"/>
+    <rect x="30" y="128" width="224" height="81" rx="13" fill="#132a2e" stroke="#354762"/>
+    <text x="46" y="164" font-size="29" fill="#69e5c5" font-weight="750">437</text>
+    <text x="46" y="189" font-size="17" fill="#e6edf7" font-weight="550">Verified</text>
+    <rect x="268" y="128" width="224" height="81" rx="13" fill="#332824" stroke="#354762"/>
+    <text x="284" y="164" font-size="29" fill="#ffd18c" font-weight="750">1</text>
+    <text x="284" y="189" font-size="17" fill="#e6edf7" font-weight="550">Outcome uncertain</text>
+    <rect x="506" y="128" width="224" height="81" rx="13" fill="#18253a" stroke="#354762"/>
+    <text x="522" y="164" font-size="29" fill="#b5ceec" font-weight="750">562</text>
+    <text x="522" y="189" font-size="17" fill="#e6edf7" font-weight="550">Not started</text>
+    <text x="30" y="230" font-size="13" fill="#b3c5da" font-weight="500">1,000 planned changes  /  illustrative example</text>
+  </g>
+</svg>

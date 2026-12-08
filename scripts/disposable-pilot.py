@@ -91,7 +91,7 @@ with tempfile.TemporaryDirectory(prefix="reversa-pilot-") as tmp:
                     "  - {key: update, action: set, value: changed}\n"
                     "  - {key: delete, action: delete}\n"
                     "  - {key: create, action: set, value: new}\n", encoding="utf-8")
-    run = json.loads(cli("--state-dir", initial, "plan", plan))
+    run = json.loads(cli("--state-dir", initial, "plan", plan, "--json"))
     rid = run["id"]
     require(len(run["steps"]) == 3 and snapshot(target) == before, "Dry run changed target")
 

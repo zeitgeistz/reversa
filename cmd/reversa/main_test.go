@@ -105,7 +105,7 @@ func (s sandbox) config(t *testing.T, ops string) {
 }
 func (s sandbox) plan(t *testing.T) string {
 	t.Helper()
-	out := s.cli(t, "", 0, "plan", s.yaml)
+	out := s.cli(t, "", 0, "plan", s.yaml, "--json")
 	if bytes.Contains(out, []byte("secret-value")) {
 		t.Fatal("plan leaked a value")
 	}
@@ -170,7 +170,7 @@ func TestStalePlanDoesNotApplyAnyStep(t *testing.T) {
 	s := setup(t)
 	id := s.plan(t)
 	s.cli(t, "outside", 0, "target", "set", s.target, "beta")
-	if out := s.cli(t, "", 1, "apply", id); !bytes.Contains(out, []byte("stale plan")) {
+	if out := s.cli(t, "", 1, "apply", id); !bytes.Contains(out, []byte("stale plan")) || !bytes.Contains(out, []byte("create a fresh plan")) || !bytes.Contains(out, []byte(" status ")) {
 		t.Fatal(string(out))
 	}
 	s.want(t, "alpha", "old", 1, true)
@@ -237,4 +237,48 @@ func TestPlanReadOnlyTargetRejectsUnknownConfig(t *testing.T) {
 	}
 	s.cli(t, "", 1, "plan", s.yaml)
 	s.want(t, "alpha", "old", 1, true)
+}
+
+func TestReadablePlanAndExplicitApply(t *testing.T) {
+	s := setup(t)
+	s.state = filepath.Join(s.dir, "one journal's dir")
+	out := string(s.cli(t, "", 0, "plan", s.yaml))
+	for _, expected := range []string{"No target values changed.", "1 create, 1 update, 0 delete, 0 unchanged", "apply '", "'\\''"} {
+		if !strings.Contains(out, expected) {
+			t.Fatalf("missing %q in %s", expected, out)
+		}
+	}
+	if strings.Contains(out, "secret-value") {
+		t.Fatal("readable plan exposed a value")
+	}
+	s.want(t, "alpha", "old", 1, true)
+	s.want(t, "beta", "", 0, false)
+	last := strings.Split(strings.TrimSpace(out), "\n")
+	args := strings.Fields(last[len(last)-1])
+	id := strings.Trim(args[len(args)-1], "'")
+	if len(id) != 32 {
+		t.Fatalf("missing full run ID: %q", id)
+	}
+	if out := s.cli(t, "", 0, "apply", id); !bytes.Contains(out, []byte("Applied and verified")) {
+		t.Fatal(string(out))
+	}
+	s.want(t, "alpha", "new", 2, true)
+}
+
+func TestDemoUsesOnlyItsOwnDatabases(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	state := filepath.Join(tmp, "unrelated-state")
+	out := child(t, "cli", "", 0, "--state-dir", state, "demo")
+	if !bytes.Contains(out, []byte("1 update, 1 delete")) {
+		t.Fatal(string(out))
+	}
+	entries, err := os.ReadDir(tmp)
+	if err != nil || len(entries) != 1 || !strings.HasPrefix(entries[0].Name(), "reversa-demo-") {
+		t.Fatalf("expected only a demo directory: %v (%v)", entries, err)
+	}
+	demo := filepath.Join(tmp, entries[0].Name())
+	s := sandbox{state: filepath.Join(demo, "journal"), target: filepath.Join(demo, "settings.sqlite")}
+	s.want(t, "routing.department", "Support", 1, true)
+	s.want(t, "routing.legacy-notice", "Legacy", 1, true)
 }

@@ -93,16 +93,16 @@ func makeRoot() *cobra.Command {
 		}
 		return engine.Open(filepath.Join(path, "journal.sqlite"))
 	}
-	var reveal bool
-	plan := &cobra.Command{Use: "plan FILE", Short: "Preview and persist an immutable plan without writing target data", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	var reveal, planJSON bool
+	runPlan := func(cmd *cobra.Command, filename, stateDir string, reveal, asJSON bool) error {
 		c := cmd.Context()
-		cfg, e := config.Load(args[0])
+		cfg, e := config.Load(filename)
 		if e != nil {
 			return e
 		}
 		file := cfg.Provider.Path
 		if !filepath.IsAbs(file) {
-			file = filepath.Join(filepath.Dir(args[0]), file)
+			file = filepath.Join(filepath.Dir(filename), file)
 		}
 		path, e := filepath.Abs(file)
 		if e != nil {
@@ -130,7 +130,11 @@ func makeRoot() *cobra.Command {
 			}
 			changes = append(changes, ch)
 		}
-		j, e := journal()
+		absState, e := filepath.Abs(stateDir)
+		if e != nil {
+			return e
+		}
+		j, e := engine.Open(filepath.Join(absState, "journal.sqlite"))
 		if e != nil {
 			return e
 		}
@@ -139,15 +143,37 @@ func makeRoot() *cobra.Command {
 		if e != nil {
 			return e
 		}
-		return statuses(c, cmd.OutOrStdout(), j, id, false, reveal)
+		if asJSON {
+			return statuses(c, cmd.OutOrStdout(), j, id, false, reveal)
+		}
+		return printPlan(cmd.OutOrStdout(), cfg.Name, id, absState, changes, reveal)
+	}
+	plan := &cobra.Command{Use: "plan FILE", Short: "Preview and save a plan without writing target data", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		return runPlan(cmd, args[0], dir, reveal, planJSON)
 	}}
+	plan.Flags().BoolVar(&planJSON, "json", false, "emit the plan as JSON for scripts")
 	plan.Flags().BoolVar(&reveal, "show-values", false, "include potentially sensitive before/after values in output")
 	root.AddCommand(plan)
+	root.AddCommand(&cobra.Command{Use: "demo", Short: "Create an isolated sample and preview its changes", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			demo, err := prepareDemo(cmd.Context())
+			if err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Disposable demo: %q\nOnly this demo's database will be used.\n\n", demo); err != nil {
+				return err
+			}
+			if err := runPlan(cmd, filepath.Join(demo, "migration.yaml"), filepath.Join(demo, "journal"), false, false); err != nil {
+				return fmt.Errorf("demo at %q: %w", demo, err)
+			}
+			return nil
+		}})
+	var applyJSON bool
 	for _, item := range []struct{ name, description string }{
 		{"apply", "Execute a saved plan after validating its expected revisions"}, {"resume", "Resume forward execution or interrupted compensation"}, {"rollback", "Safely compensate attributable changes in reverse order"}, {"verify", "Check current target revisions against a completed run"}, {"pause", "Request a pause at the next operation boundary"}, {"status", "Show redacted operation status and journal events"},
 	} {
 		name := item.name
-		root.AddCommand(&cobra.Command{Use: name + " RUN_ID", Short: item.description, Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, a []string) error {
+		runCmd := &cobra.Command{Use: name + " RUN_ID", Short: item.description, Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, a []string) error {
 			c, id := cmd.Context(), a[0]
 			j, e := journal()
 			if e != nil {
@@ -196,10 +222,35 @@ func makeRoot() *cobra.Command {
 				e = eng.Verify(c, b, id)
 			}
 			if e != nil {
-				return fmt.Errorf("run %s: %w", id, e)
+				if name == "verify" {
+					return fmt.Errorf("run %s: %w", id, e)
+				}
+				inspect, hintErr := nextCommand(dir, "status", id)
+				if hintErr != nil {
+					return fmt.Errorf("run %s stopped: %w", id, e)
+				}
+				if name == "apply" && errors.Is(e, p.ErrConflict) {
+					if stopped, err := j.Run(c, id); err == nil && stopped.Mode == "plan" {
+						return fmt.Errorf("run %s was not applied: %w\nReview the target and create a fresh plan before applying.\nInspect: %s", id, e, inspect)
+					}
+				}
+				return fmt.Errorf("run %s stopped: %w\nInspect the journal before choosing whether to resume or roll back:\n  %s", id, e, inspect)
+			}
+			if name == "apply" && !applyJSON {
+				inspect, hintErr := nextCommand(dir, "status", id)
+				if hintErr != nil {
+					_, err := fmt.Fprintf(cmd.OutOrStdout(), "Applied and verified plan %s.\n", id)
+					return err
+				}
+				_, err := fmt.Fprintf(cmd.OutOrStdout(), "Applied and verified plan %s.\nInspect: %s\n", id, inspect)
+				return err
 			}
 			return statuses(c, cmd.OutOrStdout(), j, id, false, false)
-		}})
+		}}
+		if name == "apply" {
+			runCmd.Flags().BoolVar(&applyJSON, "json", false, "emit the run status as JSON for scripts")
+		}
+		root.AddCommand(runCmd)
 	}
 	root.AddCommand(&cobra.Command{Use: "history", Short: "List execution runs", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		j, e := journal()

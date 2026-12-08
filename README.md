@@ -8,30 +8,23 @@ Reversa is a local execution engine for bulk administrative changes. It saves a 
 
 ## Quick start
 
-From the repository root on Linux, with Go 1.26.11 or newer and a C compiler:
+From the repository root on Linux, build with Go 1.26.11 or newer and a C compiler:
 
 ```sh
 CGO_ENABLED=1 go build -o ./reversa ./cmd/reversa
-
-demo=$(mktemp -d)
-cp examples/migration.yaml "$demo/migration.yaml"
-./reversa target init "$demo/target/settings.sqlite"
-printf '%s' Support | ./reversa target set "$demo/target/settings.sqlite" routing.department
-printf '%s' Legacy | ./reversa target set "$demo/target/settings.sqlite" routing.legacy-notice
-./reversa --state-dir "$demo/journal" plan "$demo/migration.yaml"
+./reversa demo
 ```
 
-The plan changes `routing.department` to `Operations` and deletes `routing.legacy-notice`. It saves the exact operations and expected revisions in the journal without writing to the target. Copy the `id` from the JSON output:
+The demo creates a disposable database and journal in a new temporary directory. It previews an update and a deletion, but does not apply either. Copy the **apply** command it prints to try the change. You can use the same command with `status`, `verify`, or `rollback` in place of `apply` to inspect or undo the demo. The printed temporary directory is yours to remove after you finish.
+
+For an existing SQLite KV target, start with your YAML file (see [a sample](examples/migration.yaml)):
 
 ```sh
-RUN_ID='paste-the-id-here'
-./reversa --state-dir "$demo/journal" apply "$RUN_ID"
-./reversa --state-dir "$demo/journal" verify "$RUN_ID"
-./reversa --state-dir "$demo/journal" rollback "$RUN_ID"
-./reversa --state-dir "$demo/journal" verify "$RUN_ID"
+./reversa plan migration.yaml
+# Review the preview, then copy the exact apply command it prints.
 ```
 
-The first `verify` checks the applied state. The second checks that the original values were restored. Rollback writes new revisions; it does not rewind the database.
+The plan pins the operations and expected revisions without changing any target values. Apply verifies each effect; a separate rollback is always an explicit choice. For scripts, use `plan --json FILE` and `apply --json RUN_ID` for the structured output. For batches over 20 operations, review the full JSON plan before applying.
 
 ## When a run stops
 

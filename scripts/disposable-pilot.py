@@ -14,6 +14,8 @@ import tarfile
 import tempfile
 from contextlib import closing
 
+from package_checks import check_package, checked_bytes
+
 
 def require(condition, message):
     if not condition:
@@ -62,12 +64,11 @@ with tempfile.TemporaryDirectory(prefix="reversa-pilot-") as tmp:
     require(digest == a.trusted_sha256.lower(), "Release archive checksum mismatch")
     binary = root / "reversa"
     with tarfile.open(archive, "r:gz") as tar:
-        member = tar.getmember("reversa")
-        require(member.isfile() and all(tar.getmember(name).isfile() for name in
-                ("LICENSE", "BUILD-INFO.txt", "THIRD-PARTY/Go-LICENSE")),
-                "Expected release package files missing")
-        with tar.extractfile(member) as f, binary.open("xb") as out:
-            shutil.copyfileobj(f, out)
+        try:
+            binary.write_bytes(checked_bytes(tar, "reversa"))
+            glibc, dependencies = check_package(tar, binary, Path(__file__).resolve().parent.parent)
+        except (ValueError, OSError, subprocess.TimeoutExpired) as err:
+            raise SystemExit(f"Release package rejected: {err}") from None
     binary.chmod(0o700)
 
     def cli(*args, data=None):
@@ -129,4 +130,5 @@ with tempfile.TemporaryDirectory(prefix="reversa-pilot-") as tmp:
     require(all(after[k][0] > applied[k][0] for k in applied), "Rollback revisions did not advance")
     print(json.dumps({"version": a.version, "archive_sha256": digest,
                       "platform": platform.platform(), "run_id": rid,
+                      "glibc_required": glibc, "licenses_verified": dependencies,
                       "result": "PASS: dry-run, create/update/delete, backup, restore, rollback"}, indent=2))

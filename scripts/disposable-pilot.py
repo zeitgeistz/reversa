@@ -51,6 +51,7 @@ p = argparse.ArgumentParser(description=__doc__)
 p.add_argument("archive", type=Path)
 p.add_argument("trusted_sha256", help="Expected digest from the reviewed build, not an untrusted mirror")
 p.add_argument("version", help="Expected candidate version (for example v0.1.0-rc.1)")
+p.add_argument("--expected-revision", help="Require a clean Git build from this full commit ID")
 a = p.parse_args()
 require(sys.version_info >= (3, 11), "Needs Python 3.11 or newer")
 require(platform.system() == "Linux" and platform.machine() == "x86_64", "Needs Linux x86-64")
@@ -66,7 +67,8 @@ with tempfile.TemporaryDirectory(prefix="reversa-pilot-") as tmp:
     with tarfile.open(archive, "r:gz") as tar:
         try:
             binary.write_bytes(checked_bytes(tar, "reversa"))
-            glibc, dependencies = check_package(tar, binary, Path(__file__).resolve().parent.parent)
+            glibc, dependencies = check_package(tar, binary, Path(__file__).resolve().parent.parent,
+                                                expected_revision=a.expected_revision)
         except (ValueError, OSError, subprocess.TimeoutExpired) as err:
             raise SystemExit(f"Release package rejected: {err}") from None
     binary.chmod(0o700)

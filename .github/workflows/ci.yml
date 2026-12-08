@@ -58,12 +58,18 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version: '1.26.11'
-      - name: Require a commit on main
+      - name: Build and pilot the tagged Linux package
         shell: bash
-        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
-      - name: Build and pilot the Linux package
-        shell: bash
-        run: bash scripts/test-linux-package.sh "$GITHUB_REF_NAME"
+        run: |
+          commit=$(git rev-parse --verify 'HEAD^{commit}')
+          tag_commit=$(git rev-parse --verify --end-of-options "${GITHUB_REF:?}^{commit}")
+          event_commit=$(git rev-parse --verify --end-of-options "${GITHUB_SHA:?}^{commit}")
+          if [[ "$commit" != "$tag_commit" || "$commit" != "$event_commit" ]]; then
+            printf 'Checked-out commit does not match the release tag and push event.\n' >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor "$commit" refs/remotes/origin/main
+          bash scripts/test-linux-package.sh "$GITHUB_REF_NAME" dist "$commit"
       - name: Stage a draft for maintainer review
         shell: bash
         env:

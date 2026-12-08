@@ -50,7 +50,19 @@ def checked_bytes(tar, name):
     return data
 
 
-def check_package(tar, binary, source):
+def check_revision(build_info, expected_revision):
+    require(re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", expected_revision),
+            "Expected a full Git commit ID")
+    # Require each setting exactly once, even if duplicate values match.
+    for key, expected in (("vcs", "git"), ("vcs.modified", "false"),
+                          ("vcs.revision", expected_revision)):
+        prefix = f"\tbuild\t{key}="
+        values = [line[len(prefix):] for line in build_info if line.startswith(prefix)]
+        require(values == [expected],
+                f"Expected one embedded {key}={expected} in release binary")
+
+
+def check_package(tar, binary, source, expected_revision=None):
     # All calls inspect bytes or repository metadata; the binary is not run.
     header = inspect("readelf", "-hW", str(binary))
     require(re.search(r"^\s*Class:\s+ELF64\s*$", header, re.MULTILINE)
@@ -70,6 +82,8 @@ def check_package(tar, binary, source):
     require(actual and packaged and packaged[0].startswith("reversa:")
             and actual[0].split(":", 1)[1] == packaged[0].split(":", 1)[1]
             and actual[1:] == packaged[1:], "Packaged build info differs from binary")
+    if expected_revision is not None:
+        check_revision(actual, expected_revision)
     linked = [line.split() for line in actual if line.startswith("\tdep\t")]
     require(linked and all(len(line) == 4 for line in linked)
             and not any(line.startswith("\t=>\t") for line in actual),

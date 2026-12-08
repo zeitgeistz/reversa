@@ -1,51 +1,70 @@
 # Reversa
 
-**Recoverable operations by design.**
+**Plan a batch, verify what changed, and recover after an interruption.**
 
-Reversa is a local-first execution engine for administrative batches. It materializes a plan, records intent before each effect, verifies the result, and uses durable receipts to recover after an interruption. It never assumes that an operation is reversible or that a timeout means nothing happened.
+Reversa is a local execution engine for bulk administrative changes. It saves a dry-run plan, records intent before each write, and verifies what actually happened. If a process crashes between a write and the journal update, Reversa checks the provider's durable receipt and the target's current revision before deciding whether it can continue.
 
-The first supported provider is **sqlite-kv**, a versioned configuration store with compare-and-swap writes and transactional receipts. It supports setting and deleting text keys. This narrow scope makes the recovery rules testable rather than promising rollback for arbitrary shell scripts or APIs. There is no server, remote agent, web UI, or automatic rollback on failure.
-
-The Linux amd64 release candidate is intended for supervised, single-host pilots with the bundled SQLite provider. Read the [pilot and release checklist](docs/RELEASE.md) before a live apply.
+> **Status:** v0.1 is a release candidate for supervised Linux x86-64 pilots. The only supported provider is `sqlite-kv`, a versioned SQLite store for setting and deleting text keys. No arbitrary shell commands, remote execution, or automatic rollback. Native Windows is not supported; macOS is tested in CI but is not part of the pilot scope.
 
 ## Quick start
 
-Go 1.26.11 or newer, a C compiler, and CGO are required. Linux is tested locally; the CI workflow also targets macOS. Windows is not supported yet. Build in the repository:
+From the repository root on Linux, with Go 1.26.11 or newer and a C compiler:
 
 ```sh
-go build -o ./reversa ./cmd/reversa
-```
+CGO_ENABLED=1 go build -o ./reversa ./cmd/reversa
 
-Run a disposable example:
-
-```sh
 demo=$(mktemp -d)
 cp examples/migration.yaml "$demo/migration.yaml"
 ./reversa target init "$demo/target/settings.sqlite"
-printf %s Support | ./reversa target set "$demo/target/settings.sqlite" routing.department
-./reversa --state-dir "$demo/journal" plan "$demo/migration.yaml" --show-values
+printf '%s' Support | ./reversa target set "$demo/target/settings.sqlite" routing.department
+printf '%s' Legacy | ./reversa target set "$demo/target/settings.sqlite" routing.legacy-notice
+./reversa --state-dir "$demo/journal" plan "$demo/migration.yaml"
 ```
 
-Copy the **id** from the plan:
+The plan changes `routing.department` to `Operations` and deletes `routing.legacy-notice`. It saves the exact operations and expected revisions in the journal without writing to the target. Copy the `id` from the JSON output:
 
 ```sh
 RUN_ID='paste-the-id-here'
 ./reversa --state-dir "$demo/journal" apply "$RUN_ID"
-./reversa --state-dir "$demo/journal" status "$RUN_ID"
 ./reversa --state-dir "$demo/journal" verify "$RUN_ID"
 ./reversa --state-dir "$demo/journal" rollback "$RUN_ID"
 ./reversa --state-dir "$demo/journal" verify "$RUN_ID"
 ```
 
-Use `resume RUN_ID` after a safely recoverable interruption, `pause RUN_ID` to stop at the next operation boundary, and `history` for run IDs. Commands return a nonzero exit status if they cannot establish the requested result. `status` includes append-only, redacted transition events. Operation keys appear in output, but values are hidden unless requested via `plan --show-values` or `target get`. Those two commands can expose sensitive values to terminal capture or CI logs.
+The first `verify` checks the applied state. The second checks that the original values were restored. Rollback writes new revisions; it does not rewind the database.
 
-## Guarantees and limits
+## When a run stops
 
-- **Plan:** determines exact keys, actions, expected revisions and snapshots. It writes the local execution journal, not target values. Apply uses the saved plan, not edited YAML, and preflights revisions before starting.
-- **Apply:** verifies a provider receipt and readback for each effect. Verification is per operation, not a global atomic snapshot. A partial run is possible and is kept in the journal.
-- **Resume:** skips already verified steps. For abandoned intents it consults the authoritative receipt and checks the live target. ABA (a value changed away and back) is still drift because the revision increased.
-- **Rollback:** compensates in reverse sequence and refuses to overwrite an independent edit. The first conflict stops the rollback, leaving any already verified compensation visible. A consumed retry budget is not reset by resume.
-- **Unsupported/irreversible:** unknown YAML operations are rejected, and the coordinator refuses to apply a plan classified irreversible or only conditionally reversible. v0.1 deliberately does not offer a force flag or any built-in irreversible effect.
-- **Scale:** one runner per state directory, sequential dispatch, explicit unique keys and bounded input. Operation dependencies are expressed by ordering only. No DAG, concurrent scheduling, SDK compatibility guarantee, remote provider, or multi-host access.
+| If you need to... | Start here |
+| --- | --- |
+| See what actually finished | `status RUN_ID` shows the run mode, step states, and redacted journal events. |
+| Pause a running batch | `pause RUN_ID` requests a stop at the next operation boundary. |
+| Continue after a crash | Review `status` first, then use `resume RUN_ID` if the [recovery runbook](docs/RECOVERY.md) says it is safe. Resume handles both forward execution and interrupted rollback. |
+| Undo a verified change | `rollback RUN_ID` compensates eligible steps in reverse order. It stops at the first conflict and leaves completed compensation visible. |
+| Find a previous run | `history` lists recorded runs. |
 
-Read the [implementation plan](docs/IMPLEMENTATION_PLAN.md), [architecture](docs/ARCHITECTURE.md), [recovery guide](docs/RECOVERY.md), [provider guide](docs/PROVIDERS.md) and [security policy](SECURITY.md). Licensed under [Apache-2.0](LICENSE).
+Use the same `--state-dir` for all commands in a run. A nonzero exit means Reversa could not establish the requested result. A timeout is not proof that a write failed. If a receipt no longer matches the target or an outcome remains uncertain, stop and inspect; there is no force flag.
+
+## What Reversa guarantees
+
+- **Pinned plans.** Apply uses the saved plan, not edited YAML. It checks the planned revisions before starting and uses conditional writes to protect against intervening changes.
+- **Verified effects.** Each effect needs a provider receipt and readback. A batch is not one atomic transaction, and a partial run can leave verified changes in place.
+- **No blind retries.** Resume skips verified work, preserves consumed retry budgets, and uses receipts to reconcile abandoned intents. A newer revision still counts as a conflict even when the value matches.
+- **Limited rollback.** v0.1 rejects operations classified as irreversible or only conditionally reversible. It uses snapshots for eligible rollback and refuses to overwrite an independent change.
+
+Run one batch at a time per state directory on trusted local storage. There are no distributed workers or dependency graphs. Journal and snapshot files can contain plaintext values; protect them and their backups. `plan --show-values` and `target get` can expose values to shell output or CI logs, and ordinary output still includes operation keys.
+
+## Tests and contributing
+
+```sh
+CGO_ENABLED=1 go test -race ./...
+go vet ./...
+```
+
+[GitHub Actions](https://github.com/zeitgeistz/reversa/actions) runs Linux and macOS checks. On Linux, pull requests also build the package and run a disposable apply, verify, paired database restore, and rollback drill. See the [release checklist](docs/RELEASE.md) for the build procedure and intended-host pilot.
+
+- [Architecture](docs/ARCHITECTURE.md) and [provider contract](docs/PROVIDERS.md)
+- [Implementation plan](docs/IMPLEMENTATION_PLAN.md) and [contributing guide](CONTRIBUTING.md)
+- [Recovery runbook](docs/RECOVERY.md) and [security policy](SECURITY.md)
+
+Licensed under [Apache-2.0](LICENSE).
